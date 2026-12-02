@@ -1,0 +1,21 @@
+- name: Basic server setup
+  hosts: proxmox
+  become: true
+  tasks:
+    - name: Install common packages
+      ansible.builtin.apt:
+        name: [curl, git, htop, ufw]
+        update_cache: true
+
+    - name: Allow SSH through firewall
+      community.general.ufw:
+        rule: allow
+        name: OpenSSH
+
+    - name: Enable firewall
+      community.general.ufw:
+        state: enabled
+
+    - name: Set timezone
+      community.general.timezone:
+        name: Asia/Ho_Chi_Minh
