@@ -4,7 +4,7 @@
   tasks:
     - name: Install common packages
       ansible.builtin.apt:
-        name: [curl, git, htop, ufw]
+        name: [curl, git, htop, ufw, jq]
         update_cache: true
 
     - name: Allow SSH through firewall
