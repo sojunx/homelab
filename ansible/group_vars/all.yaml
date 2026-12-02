@@ -1,0 +1,13 @@
+timezone: Asia/Ho_Chi_Minh
+
+base_packages:
+  - ca-certificates
+  - curl
+  - git
+  - htop
+  - vim
+  - ufw
+
+traefik_image: traefik:v3
+cloudflared_image: cloudflare/cloudflared:latest
+edge_dir: /opt/edge

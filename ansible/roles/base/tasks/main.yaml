@@ -1,0 +1,36 @@
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Install system-wide Vim config
+  ansible.builtin.copy:
+    src: vimrc.local
+    dest: /etc/vim/vimrc.local
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add bash aliases for all users
+  ansible.builtin.blockinfile:
+    path: /etc/bash.bashrc
+    marker: "# {mark} ANSIBLE MANAGED: aliases"
+    block: |
+      alias ll='ls -alF --color=auto'
+      alias la='ls -A --color=auto'
+
+- name: Allow SSH through the firewall
+  community.general.ufw:
+    rule: allow
+    name: OpenSSH
+
+- name: Enable the firewall (deny incoming by default)
+  community.general.ufw:
+    state: enabled
+    default: deny
+    direction: incoming

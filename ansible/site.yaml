@@ -1,0 +1,7 @@
+- name: Set up servers
+  hosts: servers
+  become: true
+  roles:
+    - base
+    - docker
+    - edge

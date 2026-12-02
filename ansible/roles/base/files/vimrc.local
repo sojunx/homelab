@@ -1,0 +1,8 @@
+filetype plugin indent on   " detect file type, load matching indent rules
+syntax on                   " syntax highlighting
+set tabstop=2               " a Tab is displayed 2 columns wide
+set shiftwidth=2            " >> << and auto-indent move 2 columns
+set softtabstop=2           " Tab/Backspace insert/delete 2 columns
+set expandtab               " Tab key inserts spaces
+set autoindent              " new line keeps the previous line's indent
+autocmd FileType make setlocal noexpandtab   " Makefiles need real tabs
