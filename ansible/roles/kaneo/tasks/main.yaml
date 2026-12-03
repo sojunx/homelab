@@ -1,0 +1,36 @@
+- name: Make sure Kaneo settings are valid
+  ansible.builtin.assert:
+    that:
+      - kaneo_db_password | length > 0
+      - kaneo_auth_secret | length > 0
+      - "'://' not in kaneo_host and '/' not in kaneo_host"
+    fail_msg: >-
+      Set vault_kaneo_db_password and vault_kaneo_auth_secret in host_vars/{{ inventory_hostname }}.yaml,
+      and use a bare hostname for kaneo_host (no https://)
+    quiet: true
+  no_log: true
+
+- name: Create kaneo directory
+  ansible.builtin.file:
+    path: "{{ kaneo_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy compose.yaml for Kaneo
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ kaneo_dir }}/compose.yaml"
+    mode: "0644"
+
+- name: Write .env for Kaneo
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ kaneo_dir }}/.env"
+    mode: "0600"
+  no_log: true
+
+- name: Start Kaneo
+  community.docker.docker_compose_v2:
+    project_src: "{{ kaneo_dir }}"
+    state: present
+    remove_orphans: true

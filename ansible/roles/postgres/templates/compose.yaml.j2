@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+services:
+  postgres:
+    image: {{ postgres_image }}
+    container_name: postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    command:
+      - postgres
+{% for key, value in postgres_settings.items() %}
+      - -c
+      - {{ key }}={{ value }}
+{% endfor %}
+    # Published on the LAN. Note: Docker port rules bypass ufw.
+    ports:
+      - "{{ postgres_port }}:5432"
+    # Postgres 18 images keep data under /var/lib/postgresql/18/docker
+    volumes:
+      - data:/var/lib/postgresql
+    shm_size: 256mb
+    networks:
+      - {{ postgres_network }}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  data:
+
+networks:
+  {{ postgres_network }}:
+    external: true

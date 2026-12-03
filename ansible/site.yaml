@@ -8,9 +8,12 @@
     - tailscale
     - deploy
 
-- name: Set up databases
-  hosts: databases
+- name: Set up custom
+  hosts: custom
   become: true
   roles:
     - base
+    - docker
+    - edge
     - postgres
+    - kaneo

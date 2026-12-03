@@ -1,17 +1,23 @@
-postgres_version: 18
-postgres_conf_dir: "/etc/postgresql/{{ postgres_version }}/main"
+postgres_image: postgres:18-alpine
+postgres_dir: /opt/postgres
 postgres_port: 5432
-postgres_listen_addresses: "*"
 
-# Tuning for the 1 GB / 1 core LXC
+# Shared Docker network other stacks join to reach the server as host "postgres"
+postgres_network: db
+
+# Superuser (role "postgres") password, set it in the vaulted host_vars
+postgres_superuser_password: ""
+
+# Server settings, passed as "-c key=value" flags
 postgres_settings:
-  max_connections: 50
+  max_connections: 100
   shared_buffers: 256MB
   effective_cache_size: 768MB
   work_mem: 4MB
   maintenance_work_mem: 64MB
-  password_encryption: scram-sha-256
 
-postgres_dev_user: dev
-postgres_allowed_networks: []
+# Login roles: [{ name, password, flags (optional, e.g. CREATEDB) }]
+postgres_users: []
+
+# Databases: [{ name, owner }]
 postgres_databases: []

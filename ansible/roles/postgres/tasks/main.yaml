@@ -1,99 +1,69 @@
-- name: Make sure the dev user has a password
+- name: Make sure the Postgres passwords are set
   ansible.builtin.assert:
     that:
-      - postgres_dev_password is defined
-      - postgres_dev_password | length > 0
-    fail_msg: "Set vault_pg_dev_password in host_vars/{{ inventory_hostname }}.yaml (ansible-vault)"
+      - postgres_superuser_password | length > 0
+      - postgres_users | rejectattr('password', 'truthy') | list | length == 0
+    fail_msg: "Set the vault_pg_* passwords in host_vars/{{ inventory_hostname }}.yaml (ansible-vault)"
     quiet: true
   no_log: true
 
-- name: Install apt repo prerequisites
+- name: Install psycopg2 (needed by community.postgresql modules)
   ansible.builtin.apt:
-    name:
-      - ca-certificates
-      - curl
-      - python3-debian # needed by deb822_repository
+    name: python3-psycopg2
     update_cache: true
     cache_valid_time: 3600
 
-- name: Create keyrings directory
+- name: Create shared Docker network for databases
+  community.docker.docker_network:
+    name: "{{ postgres_network }}"
+
+- name: Create postgres directory
   ansible.builtin.file:
-    path: /etc/apt/keyrings
+    path: "{{ postgres_dir }}"
     state: directory
     mode: "0755"
 
-- name: Download PostgreSQL (PGDG) GPG key
-  ansible.builtin.get_url:
-    url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
-    dest: /etc/apt/keyrings/postgresql.asc
-    mode: "0644"
-
-- name: Add PostgreSQL (PGDG) apt repository
-  ansible.builtin.deb822_repository:
-    name: pgdg
-    types: deb
-    uris: https://apt.postgresql.org/pub/repos/apt
-    suites: "{{ ansible_facts['distribution_release'] }}-pgdg"
-    components: main
-    signed_by: /etc/apt/keyrings/postgresql.asc
-
-- name: Install PostgreSQL
-  ansible.builtin.apt:
-    name:
-      - "postgresql-{{ postgres_version }}"
-      - python3-psycopg2 # needed by community.postgresql modules
-      - acl # lets become_user postgres write its temp files
-    update_cache: true
-
-- name: Write server settings
+- name: Copy compose.yaml for Postgres
   ansible.builtin.template:
-    src: ansible.conf.j2
-    dest: "{{ postgres_conf_dir }}/conf.d/ansible.conf"
-    owner: postgres
-    group: postgres
+    src: compose.yaml.j2
+    dest: "{{ postgres_dir }}/compose.yaml"
     mode: "0644"
-  notify: Restart postgresql # listen_addresses needs a restart
 
-- name: Start PostgreSQL and enable it on boot
-  ansible.builtin.service:
-    name: postgresql
-    state: started
-    enabled: true
+- name: Write .env with the superuser password
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ postgres_dir }}/.env"
+    mode: "0600"
+  no_log: true
 
-- name: Apply restart now so later tasks see the new settings
-  ansible.builtin.meta: flush_handlers
+- name: Start Postgres and wait until healthy
+  community.docker.docker_compose_v2:
+    project_src: "{{ postgres_dir }}"
+    state: present
+    wait: true
 
-- name: Create the dev login role
+- name: Create login roles
   community.postgresql.postgresql_user:
-    name: "{{ postgres_dev_user }}"
-    password: "{{ postgres_dev_password }}"
-    role_attr_flags: CREATEDB
-  become_user: postgres
+    login_host: 127.0.0.1
+    login_port: "{{ postgres_port }}"
+    login_user: postgres
+    login_password: "{{ postgres_superuser_password }}"
+    name: "{{ item.name }}"
+    password: "{{ item.password }}"
+    role_attr_flags: "{{ item.flags | default(omit) }}"
+  loop: "{{ postgres_users }}"
+  loop_control:
+    label: "{{ item.name }}"
   no_log: true
 
 - name: Create databases
   community.postgresql.postgresql_db:
-    name: "{{ item }}"
-    owner: "{{ postgres_dev_user }}"
+    login_host: 127.0.0.1
+    login_port: "{{ postgres_port }}"
+    login_user: postgres
+    login_password: "{{ postgres_superuser_password }}"
+    name: "{{ item.name }}"
+    owner: "{{ item.owner }}"
   loop: "{{ postgres_databases }}"
-  become_user: postgres
-
-- name: Allow the dev user to connect from the allowed networks
-  community.postgresql.postgresql_pg_hba:
-    dest: "{{ postgres_conf_dir }}/pg_hba.conf"
-    contype: host
-    databases: all
-    users: "{{ postgres_dev_user }}"
-    source: "{{ item }}"
-    method: scram-sha-256
-  loop: "{{ postgres_allowed_networks }}"
-  notify: Reload postgresql
-
-- name: Open the PostgreSQL port for the allowed networks
-  community.general.ufw:
-    rule: allow
-    port: "{{ postgres_port }}"
-    proto: tcp
-    src: "{{ item }}"
-    comment: postgres
-  loop: "{{ postgres_allowed_networks }}"
+  loop_control:
+    label: "{{ item.name }}"

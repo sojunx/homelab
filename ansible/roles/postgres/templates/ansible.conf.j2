@@ -1,6 +1,0 @@
-# {{ ansible_managed }}
-listen_addresses = '{{ postgres_listen_addresses }}'
-port = {{ postgres_port }}
-{% for key, value in postgres_settings.items() %}
-{{ key }} = '{{ value }}'
-{% endfor %}
