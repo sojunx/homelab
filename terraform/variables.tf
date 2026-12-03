@@ -3,6 +3,6 @@ variable "pm_endpoint" {
 }
 
 variable "pm_api_token" {
-  type = string
+  type      = string
   sensitive = true
 }
