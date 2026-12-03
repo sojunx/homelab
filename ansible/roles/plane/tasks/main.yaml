@@ -1,0 +1,52 @@
+- name: Make sure Plane settings are valid
+  ansible.builtin.assert:
+    that:
+      - plane_secret_key | length > 0
+      - plane_live_secret_key | length > 0
+      - plane_db_password | length > 0
+      - plane_rabbitmq_password | length > 0
+      - plane_minio_password | length >= 8
+      - "'://' not in plane_host and '/' not in plane_host"
+    fail_msg: >-
+      Set vault_plane_* secrets in host_vars/{{ inventory_hostname }}.yaml,
+      and use a bare hostname for plane_host (no https://)
+    quiet: true
+
+- name: Create plane directory
+  ansible.builtin.file:
+    path: "{{ plane_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy compose.yaml for Plane
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ plane_dir }}/compose.yaml"
+    mode: "0644"
+
+- name: Write .env for Plane
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ plane_dir }}/.env"
+    mode: "0600"
+  no_log: true
+
+# First start runs migrations inside the AIO, hence the long timeout
+- name: Start Plane
+  community.docker.docker_compose_v2:
+    project_src: "{{ plane_dir }}"
+    state: present
+    remove_orphans: true
+    wait: true
+    wait_timeout: 600
+
+# Old per-service log volumes from the multi-container layout; safe to delete later
+- name: Remove old Plane log volumes
+  community.docker.docker_volume:
+    name: "{{ item }}"
+    state: absent
+  loop:
+    - plane_logs_api
+    - plane_logs_worker
+    - plane_logs_beat-worker
+    - plane_logs_migrator

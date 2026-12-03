@@ -11,3 +11,7 @@ base_packages:
 traefik_image: traefik:v3
 cloudflared_image: cloudflare/cloudflared:latest
 edge_dir: /opt/edge
+
+# Swap file as an OOM safety net (not extra RAM); low swappiness so it is used only under pressure
+swap_size_mb: 1024
+swap_swappiness: 10

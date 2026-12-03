@@ -1,32 +1,21 @@
 # Secrets (vault_*) live in the vaulted host_vars/custom.yaml
 
-# Shared Postgres 18 in Docker, tuned for the 4 GB / 2 core VM it shares with Kaneo.
-# Published on the LAN at 192.168.1.203:5432; other containers on this VM use host "postgres".
+# Postgres 18 in Docker for local development, on a 2 GB / 2 core VM.
+# Published on the LAN at 192.168.1.203:5432.
 # The superuser "postgres" is for admin only; apps log in with their own role.
 postgres_superuser_password: "{{ vault_pg_superuser_password }}"
 postgres_settings:
-  max_connections: 100
-  shared_buffers: 512MB
-  effective_cache_size: 1536MB
-  work_mem: 8MB
-  maintenance_work_mem: 128MB
+  max_connections: 50
+  shared_buffers: 256MB
+  effective_cache_size: 768MB
+  work_mem: 4MB
+  maintenance_work_mem: 64MB
 
 postgres_users:
   # Pickrr local development (reached from the LAN); CREATEDB allows extra databases
   - name: pickrr
     password: "{{ vault_pg_pickrr_password }}"
     flags: CREATEDB
-  - name: kaneo
-    password: "{{ vault_kaneo_db_password }}"
 
 postgres_databases:
   - { name: pickrr, owner: pickrr }
-  - { name: kaneo, owner: kaneo }
-
-# The Cloudflare tunnel on this VM sends *.sojunx.site to Traefik,
-# so each app here only needs a <name>.{{ base_domain }} Host() rule.
-base_domain: sojunx.site
-
-kaneo_host: "kaneo.{{ base_domain }}"
-kaneo_db_password: "{{ vault_kaneo_db_password }}"
-kaneo_auth_secret: "{{ vault_kaneo_auth_secret }}"

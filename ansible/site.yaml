@@ -8,12 +8,21 @@
     - tailscale
     - deploy
 
+# Postgres for local development (pickrr), LAN only: no public apps, so no edge
 - name: Set up custom
   hosts: custom
   become: true
   roles:
     - base
     - docker
-    - edge
     - postgres
-    - kaneo
+
+# Self-contained Plane, public at plane.sojunx.site via Cloudflare Tunnel -> Traefik
+- name: Set up plane
+  hosts: plane
+  become: true
+  roles:
+    - base
+    - docker
+    - edge
+    - plane

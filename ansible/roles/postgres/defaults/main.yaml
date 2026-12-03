@@ -2,9 +2,6 @@ postgres_image: postgres:18-alpine
 postgres_dir: /opt/postgres
 postgres_port: 5432
 
-# Shared Docker network other stacks join to reach the server as host "postgres"
-postgres_network: db
-
 # Superuser (role "postgres") password, set it in the vaulted host_vars
 postgres_superuser_password: ""
 

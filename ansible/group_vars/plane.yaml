@@ -1,0 +1,11 @@
+# Secrets (vault_*) live in the vaulted host_vars/plane.yaml
+
+# ~11 containers on a 4 GB VM: a bigger safety net
+swap_size_mb: 2048
+
+plane_host: plane.sojunx.site
+plane_secret_key: "{{ vault_plane_secret_key }}"
+plane_live_secret_key: "{{ vault_plane_live_secret_key }}"
+plane_db_password: "{{ vault_plane_db_password }}"
+plane_rabbitmq_password: "{{ vault_plane_rabbitmq_password }}"
+plane_minio_password: "{{ vault_plane_minio_password }}"

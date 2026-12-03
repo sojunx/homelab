@@ -26,11 +26,14 @@ locals {
   # VMs cloned from the cloud-init template.
   # Host: 6 cores / ~16 GB RAM. Memory stays under the physical total (no overcommit);
   # CPU is shared, so cores may add up past 6. Disks can only grow, never shrink.
+  # Memory total 4+3+2+4 = 13 GB of ~16 GB, ~2.5 GB left for the Proxmox host.
   vms = {
     production = { vm_id = 101, cores = 2, memory = 4096, disk = 20, ip = "192.168.1.201/24" }
     staging    = { vm_id = 102, cores = 2, memory = 3072, disk = 20, ip = "192.168.1.202/24" }
-    # Shared Postgres (Docker) + Kaneo, replaces the old postgres LXC and takes its IP
-    custom     = { vm_id = 103, cores = 2, memory = 4096, disk = 40, ip = "192.168.1.203/24" }
+    # Postgres (Docker) only, for the pickrr dev DB on the LAN.
+    custom = { vm_id = 103, cores = 2, memory = 2048, disk = 40, ip = "192.168.1.203/24" }
+    # Self-contained Plane (own Postgres/Valkey/RabbitMQ/MinIO) behind Traefik + Cloudflare Tunnel.
+    plane = { vm_id = 104, cores = 2, memory = 4096, disk = 20, ip = "192.168.1.204/24" }
   }
 }
 
@@ -50,12 +53,18 @@ resource "proxmox_virtual_environment_vm" "vm" {
     enabled = false
   }
 
+  # "host" passes the real CPU through: images like MinIO and sharp need x86-64-v2,
+  # which the default qemu64 lacks. Fine on a single node (no live migration).
   cpu {
     cores = each.value.cores
+    type  = "host"
   }
 
+  # floating = dedicated adds the balloon device without shrinking the VM: the guest hands
+  # free/cache pages back to Proxmox (free page reporting), which then shows real usage.
   memory {
     dedicated = each.value.memory
+    floating  = each.value.memory
   }
 
   disk {

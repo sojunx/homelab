@@ -1,0 +1,31 @@
+# Plane (https://github.com/makeplane/plane), community edition, all-in-one image
+plane_version: v1.5.1
+plane_image: "makeplane/plane-aio-community:{{ plane_version }}"
+plane_dir: /opt/plane
+
+# Bare hostname for the Traefik Host() rule: no "https://", no path
+plane_host: plane.example.com
+
+# The AIO forces USE_MINIO=0, so Plane uses this URL both for its own S3 calls and for
+# presigned browser URLs. Traefik sends /<bucket>* on this host to plane-minio.
+plane_s3_endpoint: "https://{{ plane_host }}"
+
+# Same major as the old shared Postgres the data came from (upstream tests 15)
+plane_postgres_image: postgres:18-alpine
+plane_redis_image: valkey/valkey:7.2.11-alpine
+plane_rabbitmq_image: rabbitmq:3.13-alpine
+# Community MinIO build
+plane_minio_image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+
+# Secrets (set from vault)
+# Django secret; changing it logs everyone out
+plane_secret_key: ""
+# Shared secret between the api and the live (realtime) server
+plane_live_secret_key: ""
+plane_db_password: ""
+plane_rabbitmq_password: ""
+# MinIO root password and the S3 secret key (8+ chars)
+plane_minio_password: ""
+
+plane_bucket: uploads
+plane_file_size_limit: 5242880 # bytes

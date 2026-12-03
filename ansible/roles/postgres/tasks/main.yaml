@@ -13,10 +13,6 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Create shared Docker network for databases
-  community.docker.docker_network:
-    name: "{{ postgres_network }}"
-
 - name: Create postgres directory
   ansible.builtin.file:
     path: "{{ postgres_dir }}"

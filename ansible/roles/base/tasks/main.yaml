@@ -34,3 +34,62 @@
     state: enabled
     default: deny
     direction: incoming
+
+- name: Check swap file
+  ansible.builtin.stat:
+    path: /swapfile
+  register: swapfile
+
+- name: Remove swap file of the wrong size
+  when: swapfile.stat.exists and swapfile.stat.size != swap_size_mb * 1024 * 1024
+  block:
+    # Fails (keeping the file) if it is in use and cannot be swapped out; a file that
+    # is not active swap gives "Invalid argument", which is fine
+    - name: Turn off old swap file
+      ansible.builtin.command: swapoff /swapfile
+      register: swapoff
+      changed_when: swapoff.rc == 0
+      failed_when: swapoff.rc != 0 and 'Invalid argument' not in swapoff.stderr
+
+    - name: Delete old swap file
+      ansible.builtin.file:
+        path: /swapfile
+        state: absent
+
+- name: Create swap file
+  ansible.builtin.command: >-
+    dd if=/dev/zero of=/swapfile bs=1M count={{ swap_size_mb }}
+  args:
+    creates: /swapfile
+  register: swap_created
+
+- name: Set swap file permissions
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Format swap file
+  ansible.builtin.command: mkswap /swapfile
+  when: swap_created is changed
+
+- name: Mount swap file on boot
+  ansible.posix.mount:
+    src: /swapfile
+    path: none
+    fstype: swap
+    opts: sw
+    state: present
+
+- name: Turn on swap
+  ansible.builtin.command: swapon /swapfile
+  register: swapon
+  changed_when: swapon.rc == 0
+  failed_when: swapon.rc != 0 and 'busy' not in swapon.stderr
+
+- name: Use swap only under memory pressure
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ swap_swappiness }}"
+    sysctl_file: /etc/sysctl.d/99-swap.conf

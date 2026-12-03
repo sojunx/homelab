@@ -19,8 +19,6 @@ services:
     volumes:
       - data:/var/lib/postgresql
     shm_size: 256mb
-    networks:
-      - {{ postgres_network }}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 10s
@@ -29,7 +27,3 @@ services:
 
 volumes:
   data:
-
-networks:
-  {{ postgres_network }}:
-    external: true

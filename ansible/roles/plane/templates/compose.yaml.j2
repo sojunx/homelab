@@ -1,0 +1,152 @@
+# {{ ansible_managed }}
+# Self-contained Plane: the community all-in-one (AIO) container plus its own plane-db
+# (Postgres), plane-redis (Valkey), plane-mq (RabbitMQ) and plane-minio, all on the project
+# default network. Nothing is published on the host. Traefik (edge role) sends the whole
+# host to the AIO's Caddy on :80 and /uploads* to MinIO.
+# Values like ${SECRET_KEY} come from .env next to this file.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  # The AIO image runs api, worker, beat, live, space, the migrator and a Caddy proxy
+  # (serves the web/admin static files, routes /api /auth /live /spaces) under supervisor;
+  # it needs external Postgres/Redis/RabbitMQ/S3. Caddy trusts X-Forwarded-For from any
+  # proxy (TRUSTED_PROXIES default), fine because only Traefik can reach it.
+  plane:
+    image: {{ plane_image }}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN_NAME: ${DOMAIN_NAME}
+      APP_PROTOCOL: ${APP_PROTOCOL}
+      SECRET_KEY: ${SECRET_KEY}
+      LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      AMQP_URL: ${AMQP_URL}
+      AWS_REGION: ${AWS_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_S3_BUCKET_NAME: ${AWS_S3_BUCKET_NAME}
+      AWS_S3_ENDPOINT_URL: ${AWS_S3_ENDPOINT_URL}
+      FILE_SIZE_LIMIT: ${FILE_SIZE_LIMIT}
+      API_KEY_RATE_LIMIT: ${API_KEY_RATE_LIMIT}
+    volumes:
+      - logs:/app/logs
+    depends_on:
+      plane-db:
+        condition: service_healthy
+      plane-redis:
+        condition: service_healthy
+      plane-mq:
+        condition: service_healthy
+      plane-minio:
+        condition: service_started
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.plane.rule=Host(`{{ plane_host }}`)
+      - traefik.http.routers.plane.entrypoints=web
+      - traefik.http.routers.plane.service=plane
+      - traefik.http.services.plane.loadbalancer.server.port=80
+    networks:
+      - default
+      - proxy
+
+  plane-db:
+    image: {{ plane_postgres_image }}
+    restart: unless-stopped
+    logging: *logging
+    # Small buffers: this VM has little RAM
+    command: >-
+      postgres
+      -c max_connections=50
+      -c shared_buffers=128MB
+      -c effective_cache_size=512MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=64MB
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/18/docker
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Cache and queue only: capped, nothing persisted
+  plane-redis:
+    image: {{ plane_redis_image }}
+    restart: unless-stopped
+    logging: *logging
+    command: valkey-server --maxmemory 128mb --maxmemory-policy allkeys-lru --save "" --appendonly no
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  plane-mq:
+    image: {{ plane_rabbitmq_image }}
+    # Fixed hostname: the data dir is per node name
+    hostname: plane-mq
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+      # Fewer Erlang schedulers and async threads = less RAM
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "+S 1:1 +A 4"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  plane-minio:
+    image: {{ plane_minio_image }}
+    restart: unless-stopped
+    logging: *logging
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - uploads:/data
+    # Plane talks to S3 through the public URL (the AIO image forces USE_MINIO=0), and
+    # presigned URLs are https://<plane_host>/<bucket>/..., so only this path is public.
+    # No trailing slash: bucket-level calls like HEAD /uploads must match too. Traefik ranks
+    # this longer rule above the bare Host() rule of "plane". The bucket is private: access
+    # needs a valid signature. No console port.
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.plane-uploads.rule=Host(`{{ plane_host }}`) && PathPrefix(`/${AWS_S3_BUCKET_NAME}`)
+      - traefik.http.routers.plane-uploads.entrypoints=web
+      - traefik.http.routers.plane-uploads.service=plane-uploads
+      - traefik.http.services.plane-uploads.loadbalancer.server.port=9000
+    networks:
+      - default
+      - proxy
+
+volumes:
+  logs:
+  pgdata:
+  rabbitmq_data:
+  uploads:
+
+networks:
+  proxy:
+    external: true
