@@ -1,0 +1,20 @@
+- name: Create deploy user
+  ansible.builtin.user:
+    name: deploy
+    shell: /bin/bash
+    groups: docker
+    append: true
+
+- name: Authorize the CI deploy key
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ lookup('ansible.builtin.file', 'id_ed25519_deploy.pub') }}"
+    exclusive: true
+
+- name: Create apps directory
+  ansible.builtin.file:
+    path: /opt/apps
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0755"

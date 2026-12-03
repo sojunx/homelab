@@ -1,0 +1,17 @@
+# PostgreSQL from the official PGDG apt repo (Debian ships only 17)
+postgres_version: 18
+
+# Shared database server for local development (not used by production/staging).
+# Any machine on these networks can log in as postgres_dev_user.
+postgres_allowed_networks:
+  - 192.168.1.0/24 # home LAN
+
+# Login role for development; CREATEDB lets it create a database per project.
+# Password lives in the vaulted host_vars/postgres.yaml.
+postgres_dev_user: dev
+postgres_dev_password: "{{ vault_pg_dev_password }}"
+
+# Databases owned by postgres_dev_user. "postgres" already exists after install,
+# so the role only hands its ownership to postgres_dev_user.
+postgres_databases:
+  - postgres

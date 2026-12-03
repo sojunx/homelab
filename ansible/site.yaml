@@ -5,3 +5,12 @@
     - base
     - docker
     - edge
+    - tailscale
+    - deploy
+
+- name: Set up databases
+  hosts: databases
+  become: true
+  roles:
+    - base
+    - postgres

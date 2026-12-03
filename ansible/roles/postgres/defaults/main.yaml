@@ -1,0 +1,17 @@
+postgres_version: 18
+postgres_conf_dir: "/etc/postgresql/{{ postgres_version }}/main"
+postgres_port: 5432
+postgres_listen_addresses: "*"
+
+# Tuning for the 1 GB / 1 core LXC
+postgres_settings:
+  max_connections: 50
+  shared_buffers: 256MB
+  effective_cache_size: 768MB
+  work_mem: 4MB
+  maintenance_work_mem: 64MB
+  password_encryption: scram-sha-256
+
+postgres_dev_user: dev
+postgres_allowed_networks: []
+postgres_databases: []
